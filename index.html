@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1v1 P2P 連線測試</title>
+  <!-- 引入 PeerJS（免費前端 CDN） -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    body { font-family: sans-serif; padding: 16px; background: #111; color: #fff; }
+    button, input { font-size: 16px; padding: 10px; margin: 6px 0; border-radius: 8px; border: none; }
+    button { background: #2563eb; color: #fff; cursor: pointer; }
+    input { width: 200px; }
+    #log { background: #222; padding: 12px; border-radius: 8px; min-height: 120px; margin-top: 12px; white-space: pre-wrap; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h3>1v1 P2P 房號連線測試</h3>
+
+  <div>
+    <div>我的房號（ID）：<strong id="myId">產生中...</strong></div>
+    <button id="copyBtn">複製我的房號</button>
+  </div>
+
+  <hr />
+
+  <div>
+    <input id="targetId" placeholder="貼上對手的房號" />
+    <button id="connectBtn">加入對手房間</button>
+  </div>
+
+  <div>
+    <button id="sendMoveBtn" disabled>模擬傳送移動/技能</button>
+  </div>
+
+  <div id="log">等待初始化...\n</div>
+
+  <script>
+    const logEl = document.getElementById("log");
+    const myIdEl = document.getElementById("myId");
+    const targetIdInput = document.getElementById("targetId");
+    const connectBtn = document.getElementById("connectBtn");
+    const sendMoveBtn = document.getElementById("sendMoveBtn");
+    const copyBtn = document.getElementById("copyBtn");
+
+    function addLog(text) {
+      logEl.textContent += text + "\n";
+    }
+
+    // 1. 建立自己的 Peer 節點（自動取得一組房號 ID）
+    const peer = new Peer();
+    let conn = null;
+
+    peer.on("open", (id) => {
+      myIdEl.textContent = id;
+      addLog("準備完成！把你的房號給對手，或輸入對手房號連線。");
+    });
+
+    // 2. 當別人連進來時（你是房主）
+    peer.on("connection", (incomingConn) => {
+      conn = incomingConn;
+      setupConnection();
+      addLog("對手已加入你的房間！");
+    });
+
+    // 3. 主動連向對手（你是加入者）
+    connectBtn.addEventListener("click", () => {
+      const targetId = targetIdInput.value.trim();
+      if (!targetId) return alert("請先輸入對手房號");
+      conn = peer.connect(targetId);
+      setupConnection();
+      addLog("正在連線到：" + targetId);
+    });
+
+    // 4. 設定連線成功後的收發事件
+    function setupConnection() {
+      conn.on("open", () => {
+        sendMoveBtn.disabled = false;
+        addLog("✅ P2P 連線成功！可以開始互傳對戰資料了。");
+      });
+
+      // 收到對手傳來的資料（例如座標、技能、血量）
+      conn.on("data", (data) => {
+        addLog("收到對手資料：" + JSON.stringify(data));
+      });
+
+      conn.on("close", () => {
+        sendMoveBtn.disabled = true;
+        addLog("⚠️ 對手已斷線");
+      });
+    }
+
+    // 5. 模擬在遊戲中傳送操作給對手
+    sendMoveBtn.addEventListener("click", () => {
+      if (!conn || !conn.open) return;
+      const packet = {
+        type: "skill",
+        skillId: 1,
+        x: Math.floor(Math.random() * 500),
+        y: Math.floor(Math.random() * 500),
+        t: Date.now()
+      };
+      conn.send(packet);
+      addLog("已送出：" + JSON.stringify(packet));
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(myIdEl.textContent);
+      addLog("已複製房號！");
+    });
+
+    peer.on("error", (err) => {
+      addLog("❌ 連線錯誤：" + err.type);
+    });
+  </script>
+</body>
+</html>
